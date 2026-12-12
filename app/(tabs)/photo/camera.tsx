@@ -2,12 +2,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useIsFocused, useRouter } from "expo-router";
 import { SwitchCamera, X } from "lucide-react-native";
-import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import { Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SizableText, View, XStack, YStack } from "tamagui";
+import {
+	CHROME_ACCENT_COLOR,
+	CHROME_BUTTON_COLOR,
+	CHROME_HINT_COLOR,
+	CHROME_ICON_BUTTON_SIZE,
+	CHROME_TEXT_COLOR,
+	ChromeIconButton,
+} from "@/components/photo/chrome";
 import { useGoToCrop } from "@/components/photo/useGoToCrop";
 import {
 	CAMERA_TIMER_SECONDS,
@@ -20,16 +27,6 @@ import {
 
 const CAMERA_SETTINGS_QUERY_KEY = ["bodyPhotoCameraSettings"];
 
-/**
- * 画面の文言とボタンの色
- *
- * トリミング画面と同じく地が黒で固定なので、テーマで色を変えない
- */
-const CHROME_TEXT_COLOR = "#FFFFFF";
-const CHROME_HINT_COLOR = "rgba(255,255,255,0.72)";
-const CHROME_ACCENT_COLOR = "#1670CF";
-/** 閉じる・切り替えボタンやタイマーの選択肢の地 */
-const CHROME_BUTTON_COLOR = "rgba(255,255,255,0.14)";
 /** カウントダウン中のシャッター（中止ボタン）の色 */
 const STOP_COLOR = "#FF3B30";
 
@@ -42,8 +39,6 @@ const STOP_COLOR = "#FF3B30";
 const PREVIEW_ASPECT_RATIO = 3 / 4;
 
 const TOP_BAR_HEIGHT = 56;
-/** 閉じる・カメラ切り替えの丸ボタン */
-const ICON_BUTTON_SIZE = 44;
 const SHUTTER_SIZE = 76;
 const SHUTTER_RING_WIDTH = 4;
 const SHUTTER_INNER_SIZE = 62;
@@ -327,7 +322,7 @@ export default function BodyPhotoCamera() {
 					justifyContent="space-between"
 				>
 					{/* シャッターを真ん中に置くため、右の切り替えボタンと同じ幅を空けておく */}
-					<View width={ICON_BUTTON_SIZE} />
+					<View width={CHROME_ICON_BUTTON_SIZE} />
 
 					<View
 						width={SHUTTER_SIZE}
@@ -386,37 +381,6 @@ export default function BodyPhotoCamera() {
 		</YStack>
 	);
 }
-
-/** 黒地の上に置く丸いアイコンボタン */
-const ChromeIconButton = ({
-	accessibilityLabel,
-	disabled = false,
-	onPress,
-	children,
-}: {
-	accessibilityLabel: string;
-	disabled?: boolean;
-	onPress: () => void;
-	children: ReactNode;
-}) => (
-	<View
-		width={ICON_BUTTON_SIZE}
-		height={ICON_BUTTON_SIZE}
-		borderRadius={ICON_BUTTON_SIZE / 2}
-		backgroundColor={CHROME_BUTTON_COLOR}
-		alignItems="center"
-		justifyContent="center"
-		opacity={disabled ? 0.4 : 1}
-		pressStyle={{ opacity: 0.7 }}
-		onPress={disabled ? undefined : onPress}
-		accessible
-		accessibilityRole="button"
-		accessibilityLabel={accessibilityLabel}
-		accessibilityState={{ disabled }}
-	>
-		{children}
-	</View>
-);
 
 /** タイマーの選択肢 1 つ */
 const TimerOption = ({
