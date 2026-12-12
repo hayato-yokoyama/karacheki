@@ -17,6 +17,10 @@ export default function Layout() {
 			<Stack.Screen name="add" />
 			<Stack.Screen name="[id]" />
 			<Stack.Screen name="compare" />
+			<Stack.Screen
+				name="timelapse"
+				options={{ presentation: "fullScreenModal" }}
+			/>
 		</Stack>
 	);
 }

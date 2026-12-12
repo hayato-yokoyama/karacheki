@@ -41,6 +41,8 @@ export type BodyPhoto = {
 	takenAt: string;
 	/** 保存日時（ISO文字列） */
 	createdAt: string;
+	/** タイムラプスから外しているかどうか（#37）。項目が無い写真は対象に入る */
+	isExcludedFromTimelapse?: boolean;
 };
 
 /**
@@ -98,18 +100,18 @@ const writePhotoMeta = async (photos: BodyPhoto[]) => {
 	await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(photos));
 };
 
+/** 撮影日の古い順（同じ撮影日なら保存日時の古い順）に並べるための比較 */
+const compareTakenAt = (a: BodyPhoto, b: BodyPhoto) =>
+	new Date(a.takenAt).getTime() - new Date(b.takenAt).getTime() ||
+	new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+
+/** 撮影日の昇順（同じ撮影日なら保存日時の昇順）に並べる */
+export const sortByTakenAtAsc = (photos: readonly BodyPhoto[]) =>
+	[...photos].sort(compareTakenAt);
+
 /** 撮影日の降順（同じ撮影日なら保存日時の降順）に並べる */
-const sortByTakenAtDesc = (photos: BodyPhoto[]) =>
-	[...photos].sort((a, b) => {
-		const takenAtDiff =
-			new Date(b.takenAt).getTime() - new Date(a.takenAt).getTime();
-
-		if (takenAtDiff !== 0) {
-			return takenAtDiff;
-		}
-
-		return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-	});
+const sortByTakenAtDesc = (photos: readonly BodyPhoto[]) =>
+	[...photos].sort((a, b) => compareTakenAt(b, a));
 
 /**
  * 保存済みの写真を撮影日の降順で取得する
@@ -174,6 +176,22 @@ export const deleteBodyPhoto = async (id: string) => {
 	}
 
 	await writePhotoMeta(storedPhotos.filter((photo) => photo.id !== id));
+};
+
+/** 写真をタイムラプスから外す・戻す（#37）。次に開いたときもこの状態で始まる */
+export const setExcludedFromTimelapse = async (
+	id: string,
+	isExcluded: boolean,
+) => {
+	const storedPhotos = await readPhotoMeta();
+
+	await writePhotoMeta(
+		storedPhotos.map((photo) =>
+			photo.id === id
+				? { ...photo, isExcludedFromTimelapse: isExcluded }
+				: photo,
+		),
+	);
 };
 
 /**
