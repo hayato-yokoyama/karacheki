@@ -4,7 +4,13 @@ import { format } from "date-fns";
 import { useCameraPermissions } from "expo-camera";
 import * as Linking from "expo-linking";
 import { Link, useRouter } from "expo-router";
-import { Check, ChevronRight, Columns2, ImagePlus } from "lucide-react-native";
+import {
+	Check,
+	ChevronRight,
+	Columns2,
+	ImagePlus,
+	Play,
+} from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import { Alert, Image, SectionList, useWindowDimensions } from "react-native";
 import { SizableText, Spinner, useTheme, View, XStack, YStack } from "tamagui";
@@ -30,6 +36,7 @@ import {
 	groupBodyPhotosByMonth,
 	listBodyPhotos,
 	pickBodyPhoto,
+	sortByTakenAtAsc,
 } from "@/services/bodyPhotoService";
 import { layout, radius } from "@/theme/designTokens";
 
@@ -64,6 +71,11 @@ const CHECK_BADGE_SIZE = 26;
  * ダークでは `$accent` の方が明るく、写真の上でも線として見える
  */
 const SELECTED_RING_WIDTH = 3;
+
+/** タイムラプスの入り口を出す最小の枚数。2枚なら比較画面で足りる（#37） */
+const TIMELAPSE_MIN_COUNT = 3;
+/** 見出しの右に置くタイムラプスのボタンの高さ */
+const TIMELAPSE_BUTTON_HEIGHT = 36;
 
 /** 「比較」「キャンセル」など、主要ボタンの隣に置く控えめなボタンの幅 */
 const SECONDARY_BUTTON_WIDTH = 116;
@@ -278,17 +290,7 @@ export default function Photos() {
 			return;
 		}
 
-		// メモ化した配列をそのまま並べ替えると選択の状態を壊すため、複製してから並べる
-		const [before, after] = [...selectedPhotos].sort((a, b) => {
-			const takenAtDiff =
-				new Date(a.takenAt).getTime() - new Date(b.takenAt).getTime();
-
-			if (takenAtDiff !== 0) {
-				return takenAtDiff;
-			}
-
-			return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-		});
+		const [before, after] = sortByTakenAtAsc(selectedPhotos);
 
 		router.push({
 			pathname: "/(tabs)/photo/compare",
@@ -407,6 +409,7 @@ export default function Photos() {
 
 	// 1枚しかなければ比較は成り立たないので、条件が揃うまで入り口を出さない
 	const canCompare = photos.length >= COMPARE_COUNT;
+	const canPlayTimelapse = !isSelecting && photos.length >= TIMELAPSE_MIN_COUNT;
 
 	return (
 		<Screen>
@@ -425,7 +428,17 @@ export default function Photos() {
 				stickySectionHeadersEnabled={false}
 				ListHeaderComponent={
 					<YStack marginBottom={layout.gap}>
-						<ScreenHeader label={label} title={title} />
+						<ScreenHeader
+							label={label}
+							title={title}
+							right={
+								canPlayTimelapse ? (
+									<TimelapseButton
+										onPress={() => router.push("/(tabs)/photo/timelapse")}
+									/>
+								) : undefined
+							}
+						/>
 					</YStack>
 				}
 				contentContainerStyle={{
@@ -504,6 +517,41 @@ export default function Photos() {
 		</Screen>
 	);
 }
+
+/** タイムラプスを全画面で開くボタン（#37） */
+const TimelapseButton = ({ onPress }: { onPress: () => void }) => {
+	const theme = useTheme();
+
+	return (
+		<XStack
+			height={TIMELAPSE_BUTTON_HEIGHT}
+			marginBottom={4}
+			paddingLeft={10}
+			paddingRight={14}
+			gap={4}
+			alignItems="center"
+			borderRadius={TIMELAPSE_BUTTON_HEIGHT / 2}
+			backgroundColor="$accentSoft"
+			pressStyle={{ opacity: 0.85 }}
+			// 見た目の高さのままだと押しにくいので、タップ領域だけ上下に広げる
+			hitSlop={(layout.touchTargetHeight - TIMELAPSE_BUTTON_HEIGHT) / 2}
+			accessible
+			accessibilityRole="button"
+			accessibilityLabel="タイムラプスを再生"
+			onPress={onPress}
+		>
+			<Play
+				color={theme.accent.val}
+				fill={theme.accent.val}
+				size={14}
+				strokeWidth={1.5}
+			/>
+			<SizableText fontSize={13} fontWeight="700" color="$accent">
+				タイムラプス
+			</SizableText>
+		</XStack>
+	);
+};
 
 /** 月の見出しと、その月の枚数 */
 const MonthHeader = ({

@@ -14,7 +14,9 @@ import {
 	replaceComparedPhoto,
 	saveBodyPhotoToCameraRoll,
 	setCameraSettings,
+	setExcludedFromTimelapse,
 	setSaveToCameraRoll,
+	sortByTakenAtAsc,
 } from "@/services/bodyPhotoService";
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
@@ -126,6 +128,30 @@ describe("groupBodyPhotosByMonth", () => {
 
 	test("写真が無ければ空の配列を返す", () => {
 		expect(groupBodyPhotosByMonth([])).toEqual([]);
+	});
+});
+
+describe("sortByTakenAtAsc", () => {
+	test("撮影時刻の古い順に並べ、同じ時刻なら先に保存した方を前にする", () => {
+		const sameTime = "2026-09-21T09:00:00+09:00";
+		const savedLater: BodyPhoto = {
+			...photo("savedLater", sameTime),
+			createdAt: new Date("2026-09-22T00:00:00+09:00").toISOString(),
+		};
+
+		const sorted = sortByTakenAtAsc([
+			savedLater,
+			photo("evening", "2026-09-20T21:00:00+09:00"),
+			photo("savedFirst", sameTime),
+			photo("morning", "2026-09-20T08:00:00+09:00"),
+		]);
+
+		expect(sorted.map(({ id }) => id)).toEqual([
+			"morning",
+			"evening",
+			"savedFirst",
+			"savedLater",
+		]);
 	});
 });
 
@@ -397,5 +423,22 @@ describe("写真の一覧・追加・削除", () => {
 
 		await expect(deleteBodyPhoto("a")).resolves.toBeUndefined();
 		expect(storedIds()).toEqual([]);
+	});
+
+	test("タイムラプスから外した・戻した写真は、読み直してもそのまま", async () => {
+		storePhotos([
+			photo("a", "2026-09-21T09:00:00+09:00"),
+			photo("b", "2026-09-20T09:00:00+09:00"),
+		]);
+		const excludedIds = async () =>
+			(await listBodyPhotos())
+				.filter((stored) => stored.isExcludedFromTimelapse)
+				.map(({ id }) => id);
+
+		await setExcludedFromTimelapse("a", true);
+		expect(await excludedIds()).toEqual(["a"]);
+
+		await setExcludedFromTimelapse("a", false);
+		expect(await excludedIds()).toEqual([]);
 	});
 });

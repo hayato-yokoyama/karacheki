@@ -11,6 +11,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, SizableText, Spinner, XStack, YStack } from "tamagui";
+import {
+	CHROME_ACCENT_COLOR,
+	CHROME_HINT_COLOR,
+	CHROME_TEXT_COLOR,
+} from "@/components/photo/chrome";
 import { useScreenPaddingTop } from "@/components/ui";
 import { cropBodyPhoto } from "@/services/bodyPhotoService";
 import {
@@ -20,16 +25,6 @@ import {
 	getMinimumScale,
 	type Size,
 } from "@/services/cropRect";
-
-/**
- * 画面の上下に置く文言とボタンの色（#82）
- *
- * この画面だけは地が黒で固定なので、テーマで色を変えない。
- * 「次へ」の地もライトのアクセント（#0057A8）では黒に沈むため、ダーク側の明るい方を使う
- */
-const CHROME_TEXT_COLOR = "#FFFFFF";
-const CHROME_HINT_COLOR = "rgba(255,255,255,0.72)";
-const CHROME_ACCENT_COLOR = "#1670CF";
 
 /** 画面の左右余白。他の画面（`layout.screenPaddingHorizontal`）と揃える */
 const SCREEN_PADDING_HORIZONTAL = 16;

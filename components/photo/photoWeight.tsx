@@ -46,10 +46,13 @@ export const PhotoWeightValue = ({
 	photoWeight,
 	fontSize,
 	lineHeight,
+	unitFontSize = 12,
 }: {
 	photoWeight: PhotoWeight | null;
 	fontSize: number;
 	lineHeight: number;
+	/** 「kg」の大きさ。「記録なし」はこれより 1px 小さくする */
+	unitFontSize?: number;
 }) => {
 	if (photoWeight === null) {
 		return (
@@ -63,7 +66,7 @@ export const PhotoWeightValue = ({
 					—
 				</NumberText>
 				<SizableText
-					fontSize={11}
+					fontSize={unitFontSize - 1}
 					fontWeight="600"
 					color="$onHero"
 					opacity={0.8}
@@ -81,7 +84,12 @@ export const PhotoWeightValue = ({
 			<NumberText fontSize={fontSize} lineHeight={lineHeight} color="$onHero">
 				{photoWeight.weight.toFixed(1)}
 			</NumberText>
-			<SizableText fontSize={12} fontWeight="600" color="$onHero" opacity={0.9}>
+			<SizableText
+				fontSize={unitFontSize}
+				fontWeight="600"
+				color="$onHero"
+				opacity={0.9}
+			>
 				kg
 			</SizableText>
 			{offsetLabel !== null && (

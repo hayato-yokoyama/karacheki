@@ -1,11 +1,6 @@
 import { LinearGradient } from "@tamagui/linear-gradient";
 import { useQuery } from "@tanstack/react-query";
-import {
-	differenceInCalendarDays,
-	format,
-	intervalToDuration,
-	startOfDay,
-} from "date-fns";
+import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Image, ScrollView } from "react-native";
@@ -29,6 +24,7 @@ import {
 	listBodyPhotos,
 	replaceComparedPhoto,
 } from "@/services/bodyPhotoService";
+import { formatElapsedLabel } from "@/services/elapsedLabel";
 import { formatDiffWeight } from "@/services/graphWindow";
 import type { PhotoWeight } from "@/services/weightService";
 import { radius } from "@/theme/designTokens";
@@ -57,45 +53,6 @@ const THUMBNAIL_RING_WIDTH = 2.5;
 /** サムネの下端に出す A / B のバッジ */
 const THUMBNAIL_BADGE_WIDTH = 32;
 const THUMBNAIL_BADGE_HEIGHT = 18;
-
-/** 年月で表さず日数のままにする間隔の上限 */
-const DAYS_SHOWN_AS_DAYS = 30;
-
-/**
- * 2枚の間隔を表示用の文言にする
- *
- * 短期は日数、長期は年月で表す。1年半離れた2枚を「523日後」と言われても
- * どれくらいの期間なのか実感と結びつかないため
- */
-const formatElapsedLabel = (before: Date, after: Date) => {
-	// 表示しているのは日付だけなので、時刻を落としてから間隔を求める。
-	// 時刻を含めたまま数えると、同じ日付の組み合わせでもEXIFの時刻次第で
-	// 「1ヶ月後」と「31日後」に割れる
-	const start = startOfDay(before);
-	const end = startOfDay(after);
-	const days = differenceInCalendarDays(end, start);
-
-	if (days === 0) {
-		return "同じ日";
-	}
-
-	if (days < DAYS_SHOWN_AS_DAYS) {
-		return `${days}日後`;
-	}
-
-	const { years = 0, months = 0 } = intervalToDuration({ start, end });
-
-	// 30日を超えていても1ヶ月に満たないこと（1/1→1/31 など）があるため日数に戻す
-	if (years === 0 && months === 0) {
-		return `${days}日後`;
-	}
-
-	if (years === 0) {
-		return `${months}ヶ月後`;
-	}
-
-	return months === 0 ? `${years}年後` : `${years}年${months}ヶ月後`;
-};
 
 /** サムネが比較中の2枚のどちらなのか。比較していなければ null */
 const getComparedRole = (compared: ComparedPhotos, photo: BodyPhoto) => {
