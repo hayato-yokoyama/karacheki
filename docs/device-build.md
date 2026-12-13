@@ -95,9 +95,10 @@ EAS は**ローカルの `node_modules/expo` のバージョン**を見てビル
 ### 1. eas-cli を入れてログインする
 
 パッケージ名は `eas` ではなく `eas-cli`（実行コマンドが `eas`）。
+**すでに入っていても最新に上げておく。** 24.4.1 より古いと Apple ID のログインで失敗する（後述の「解消済みの問題」）。
 
 ```sh
-npm install -g eas-cli
+npm install -g eas-cli@latest
 eas login
 ```
 
@@ -126,6 +127,7 @@ npm run build:device
 ```
 
 - Apple ID のログインを求められる（Developer Program のアカウント）
+  - `License Agreement Updated` で止まったら、規約への同意が要る（後述のトラブルシューティング）
 - 証明書・プロビジョニングプロファイル・App ID は EAS が自動生成する
   （Apple Developer Program の更新で失効した証明書があれば作り直される）
 - HealthKit の capability（background delivery を含む）も EAS が自動で有効化する
@@ -223,7 +225,7 @@ App Store Connect の「TestFlight」に現れ、処理が終わるとテスタ�
 暗号化の輸出申告（`ITSAppUsesNonExemptEncryption: false`）は `app.config.ts` で設定済みなので、
 アップロードのたびに聞かれることはない。
 
-## 既知の問題: Apple ID ログインが失敗する（2026-09 時点）
+## 解消済みの問題: Apple ID ログインが失敗する（eas-cli 24.4.1 で修正）
 
 `eas device:create` / `eas build` で Apple ID を入力すると、こうなることがある。
 
@@ -231,6 +233,15 @@ App Store Connect の「TestFlight」に現れ、処理が終わるとテスタ�
 Authentication with Apple Developer Portal failed!
 iTunes service key is empty
 ```
+
+**eas-cli を 24.4.1 以上に上げれば直る。** 2026-12-13 に 24.3.0 で再現し、28.3.1 に上げるとログインできた。
+下の回避策はどちらも要らなかった。
+
+```sh
+npm install -g eas-cli@latest
+```
+
+以下は、修正が出る前に調べた原因と回避策。上げても直らないときのために残しておく。
 
 アカウントやパスワードの問題ではない。eas-cli（内部の `@expo/apple-utils`）が
 Apple ID ログインの前段で叩く以下のエンドポイントが、Apple 側で 404 を返すようになったため。
@@ -240,7 +251,7 @@ curl -sS 'https://appstoreconnect.apple.com/olympus/v1/app/config?hostname=itune
 ```
 
 報告: [expo/eas-cli#4392](https://github.com/expo/eas-cli/issues/4392) / [fastlane#30199](https://github.com/fastlane/fastlane/issues/30199)
-（どちらも 2026-09-11 起票。eas-cli 23.2.0 / 24.3.0 で再現し、バージョンを変えても回避できない）。
+（どちらも 2026-09-11 起票。eas-cli 23.2.0 / 24.3.0 で再現した。eas-cli 側は 2026-09-15 に修正済みとして閉じられている）。
 
 回避策は2つある。**A が手軽で、2026-09-12 の実機ビルドは A で通した。**
 
@@ -299,6 +310,19 @@ eas-cli 24.3.0 のソースで確認した内容。
 ASC API キーがあれば通らない**。2026-09-12 の提出は Apple ID ログインなしで成功した。
 
 ## トラブルシューティング
+
+### ビルドが `License Agreement Updated` で止まる
+
+```
+✖ Failed to register bundle identifier com.h-yokoyama.karacheki.dev
+...
+› Apple Developer Program License Agreement Updated
+App Store Connect has agreement updates that must be resolved
+```
+
+Apple Developer Program の規約が更新され、まだ同意していないのが原因。Bundle ID や証明書の問題ではない。
+<https://developer.apple.com/account> にビルドと同じ Apple ID でサインインし、規約に同意してからビルドし直す。
+同意できるのは Account Holder だけ。
 
 ### `Cannot find native module '...'`（#65 で踏んだ）
 
