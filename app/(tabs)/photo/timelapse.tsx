@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Info, Pause, Play, RotateCcw, X } from "lucide-react-native";
+import {
+	Calendar,
+	ChevronDown,
+	Info,
+	Pause,
+	Play,
+	RotateCcw,
+	X,
+} from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Alert, AppState } from "react-native";
@@ -16,6 +24,7 @@ import {
 	ChromeIconButton,
 } from "@/components/photo/chrome";
 import { getPhotoWeight, useAllWeights } from "@/components/photo/photoWeight";
+import { TimelapseRangeSheet } from "@/components/photo/timelapseRangeSheet";
 import { TimelapseSeekBar } from "@/components/photo/timelapseSeekBar";
 import { TimelapseStage } from "@/components/photo/timelapseStage";
 import { TimelapseThumbnails } from "@/components/photo/timelapseThumbnails";
@@ -38,12 +47,22 @@ import {
 	type TimelapsePlayback,
 	type TimelapseSpeed,
 } from "@/services/timelapse";
+import {
+	ALL_TIMELAPSE_RANGE,
+	filterPhotosInRange,
+	formatTimelapseRangeLabel,
+	isSameTimelapseRangeKind,
+	type TimelapseRange,
+} from "@/services/timelapseRange";
 import type { PhotoWeight } from "@/services/weightService";
 
 const PHOTOS_QUERY_KEY = ["bodyPhotos"];
 
 const SPEED_OPTIONS: TimelapseSpeed[] = [1, 2];
 const SPEED_OPTION_HEIGHT = 36;
+
+/** 期間のボタン。押せる範囲は丸いアイコンボタンと同じ高さに広げる */
+const RANGE_BUTTON_HEIGHT = 36;
 
 const PLAY_BUTTON_SIZE = 56;
 /** 再生ボタンは黒地の上の白なので、中のアイコンと文字は黒にする */
@@ -54,6 +73,8 @@ const MIN_BOTTOM_PADDING = 16;
 
 /**
  * Before/After の写真を古い順に切り替えて見せる画面（#37）
+ *
+ * 撮影日の期間で、再生する写真を絞り込める（#97）
  */
 export default function Timelapse() {
 	const isReduceMotionEnabled = useReduceMotionEnabled();
@@ -116,18 +137,42 @@ const TimelapsePlayer = ({
 	hasEntered: boolean;
 	isReduceMotionEnabled: boolean;
 }) => {
-	const playable = useMemo(() => getPlayablePhotos(photos), [photos]);
+	/** 「直近」の基準。開いている間に日付をまたいでも、期間の中身が変わらないよう固定する */
+	const [now] = useState(() => new Date());
+
+	/**
+	 * 再生する期間（#97）
+	 *
+	 * 「今これが見たい」に近いので覚えない。開くたびに全期間から始める
+	 */
+	const [range, setRange] = useState<TimelapseRange>(ALL_TIMELAPSE_RANGE);
+	const [isRangeSheetOpen, setIsRangeSheetOpen] = useState(false);
+
+	/**
+	 * 期間に入る写真。外した写真も含む
+	 *
+	 * 開いている間に写真が消えて期間が空になったら、全期間に戻して見せる
+	 */
+	const rangePhotos = useMemo(() => {
+		const inRange = filterPhotosInRange(photos, range, now);
+
+		return inRange.length > 0 ? inRange : photos;
+	}, [now, photos, range]);
+
+	/** 再生する写真。期間に入っていて、外していないもの。経過期間と体重差もこの先頭を基準にする */
+	const playable = useMemo(() => getPlayablePhotos(rangePhotos), [rangePhotos]);
 	const canPlay = playable.length >= TIMELAPSE_PLAYABLE_COUNT;
 
 	const [playback, setPlayback] = useState<TimelapsePlayback>(() => ({
-		photoId: (playable.at(0) ?? photos[0]).id,
+		photoId: (playable.at(0) ?? rangePhotos[0]).id,
 		isPlaying: !isReduceMotionEnabled,
 	}));
 	const [speed, setSpeed] = useState<TimelapseSpeed>(1);
 	const { holdMs, fadeMs } = TIMELAPSE_SPEEDS[speed];
 
-	// 写真は 1 枚以上あるので必ず決まる
-	const photo = resolveTimelapsePhoto(photos, playback.photoId) ?? photos[0];
+	// 期間に入る写真は 1 枚以上あるので必ず決まる
+	const photo =
+		resolveTimelapsePhoto(rangePhotos, playback.photoId) ?? rangePhotos[0];
 	const index = playable.findIndex((item) => item.id === photo.id);
 	const isPlaying = playback.isPlaying && canPlay;
 	const isAtEnd = !isPlaying && canPlay && index === playable.length - 1;
@@ -152,14 +197,14 @@ const TimelapsePlayer = ({
 				setPlayback(({ photoId }) =>
 					advanceTimelapse(
 						playable,
-						resolveTimelapsePhoto(photos, photoId)?.id ?? photoId,
+						resolveTimelapsePhoto(rangePhotos, photoId)?.id ?? photoId,
 					),
 				),
 			holdMs,
 		);
 
 		return () => clearInterval(intervalId);
-	}, [holdMs, isRunning, photos, playable]);
+	}, [holdMs, isRunning, rangePhotos, playable]);
 
 	// アプリを離れたら止める。戻ってきても自動では再開しない
 	useEffect(() => {
@@ -182,15 +227,40 @@ const TimelapsePlayer = ({
 				// 続けて外したときに何枚も前の写真を基準に移らないよう、
 				// いま見えている写真に合わせてから外す
 				setPlayback(({ photoId }) => ({
-					photoId: resolveTimelapsePhoto(photos, photoId)?.id ?? photoId,
+					photoId: resolveTimelapsePhoto(rangePhotos, photoId)?.id ?? photoId,
 					isPlaying: false,
 				}));
 			}
 
 			toggleExcluded({ id: target.id, isExcluded });
 		},
-		[photos, toggleExcluded],
+		[rangePhotos, toggleExcluded],
 	);
+
+	const handleChangeRange = (next: TimelapseRange) => {
+		setIsRangeSheetOpen(false);
+
+		// 同じ選択肢を選び直しただけなら、見ている位置を変えない
+		if (
+			next.kind !== "custom" &&
+			range.kind !== "custom" &&
+			isSameTimelapseRangeKind(next, range)
+		) {
+			return;
+		}
+
+		const nextPhotos = filterPhotosInRange(photos, next, now);
+		const first = getPlayablePhotos(nextPhotos).at(0) ?? nextPhotos.at(0);
+
+		setRange(next);
+
+		// 期間を変えたら、その期間の最初から流す。動きを減らしたい人には止めたまま見せる
+		if (first) {
+			setPlayback({ photoId: first.id, isPlaying: !isReduceMotionEnabled });
+		}
+	};
+
+	const openRangeSheet = () => setIsRangeSheetOpen(true);
 
 	const weights = useAllWeights();
 
@@ -219,6 +289,16 @@ const TimelapsePlayer = ({
 	return (
 		<TimelapseFrame
 			right={<SpeedControl speed={speed} onChangeSpeed={setSpeed} />}
+			overlay={
+				<TimelapseRangeSheet
+					open={isRangeSheetOpen}
+					onClose={() => setIsRangeSheetOpen(false)}
+					photos={photos}
+					now={now}
+					range={range}
+					onChangeRange={handleChangeRange}
+				/>
+			}
 		>
 			<TimelapseStage
 				photo={photo}
@@ -231,13 +311,22 @@ const TimelapsePlayer = ({
 			/>
 
 			<YStack paddingBottom={14}>
-				{canPlay ? (
-					<PlayableCount count={playable.length} total={photos.length} />
-				) : (
-					<NotPlayableNotice />
+				{!canPlay && (
+					<NotPlayableNotice
+						onChangeRange={range.kind === "all" ? undefined : openRangeSheet}
+					/>
 				)}
+				<XStack
+					paddingLeft={16}
+					paddingRight={20}
+					alignItems="center"
+					justifyContent="space-between"
+				>
+					<RangeButton range={range} onPress={openRangeSheet} />
+					<PlayableCount count={playable.length} total={rangePhotos.length} />
+				</XStack>
 				<TimelapseThumbnails
-					photos={photos}
+					photos={rangePhotos}
 					currentId={photo.id}
 					isPlaying={isPlaying}
 					isScrollAnimated={!isReduceMotionEnabled}
@@ -365,48 +454,53 @@ const useToggleExcluded = () => {
 /** 黒い地と、閉じるボタン・見出しの行 */
 const TimelapseFrame = ({
 	right,
+	overlay,
 	children,
 }: {
 	/** 見出しの右に置くもの */
 	right?: ReactNode;
+	/** 画面全体に重ねるもの（シート）。セーフエリアの余白の外まで覆えるよう、余白の外側に置く */
+	overlay?: ReactNode;
 	children: ReactNode;
 }) => {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 
 	return (
-		<YStack
-			flex={1}
-			backgroundColor="black"
-			paddingTop={insets.top}
-			paddingBottom={Math.max(insets.bottom, MIN_BOTTOM_PADDING)}
-		>
-			<StatusBar style="light" />
-			<XStack
-				height={CHROME_ICON_BUTTON_SIZE}
-				paddingHorizontal={16}
-				alignItems="center"
-				justifyContent="space-between"
+		<View flex={1} backgroundColor="black">
+			<YStack
+				flex={1}
+				paddingTop={insets.top}
+				paddingBottom={Math.max(insets.bottom, MIN_BOTTOM_PADDING)}
 			>
-				<ChromeIconButton
-					accessibilityLabel="閉じる"
-					onPress={() => router.back()}
+				<StatusBar style="light" />
+				<XStack
+					height={CHROME_ICON_BUTTON_SIZE}
+					paddingHorizontal={16}
+					alignItems="center"
+					justifyContent="space-between"
 				>
-					<X color={CHROME_TEXT_COLOR} size={22} strokeWidth={2} />
-				</ChromeIconButton>
-				<SizableText
-					fontSize={16}
-					fontWeight="800"
-					color={CHROME_TEXT_COLOR}
-					accessibilityRole="header"
-				>
-					タイムラプス
-				</SizableText>
-				{/* 速度の切り替えが無いときも、見出しが右端に寄らないようにする */}
-				{right ?? <View width={CHROME_ICON_BUTTON_SIZE} />}
-			</XStack>
-			{children}
-		</YStack>
+					<ChromeIconButton
+						accessibilityLabel="閉じる"
+						onPress={() => router.back()}
+					>
+						<X color={CHROME_TEXT_COLOR} size={22} strokeWidth={2} />
+					</ChromeIconButton>
+					<SizableText
+						fontSize={16}
+						fontWeight="800"
+						color={CHROME_TEXT_COLOR}
+						accessibilityRole="header"
+					>
+						タイムラプス
+					</SizableText>
+					{/* 速度の切り替えが無いときも、見出しが右端に寄らないようにする */}
+					{right ?? <View width={CHROME_ICON_BUTTON_SIZE} />}
+				</XStack>
+				{children}
+			</YStack>
+			{overlay}
+		</View>
 	);
 };
 
@@ -464,38 +558,111 @@ const SpeedControl = ({
 	</XStack>
 );
 
-/** サムネイルの上に出す、操作の説明と対象の枚数 */
-const PlayableCount = ({ count, total }: { count: number; total: number }) => (
-	<XStack
-		paddingHorizontal={20}
-		paddingBottom={8}
-		alignItems="baseline"
-		justifyContent="space-between"
-	>
-		<SizableText fontSize={12} fontWeight="600" color={CHROME_HINT_COLOR}>
-			タップで外す・戻す
-		</SizableText>
-		<XStack alignItems="baseline">
-			<NumberText fontSize={15} color={CHROME_TEXT_COLOR}>
-				{count}
-			</NumberText>
-			<NumberText weight="600" fontSize={15} color={CHROME_HINT_COLOR}>
-				{` / ${total}`}
-			</NumberText>
-			<SizableText fontSize={12} fontWeight="600" color={CHROME_HINT_COLOR}>
-				枚を再生
-			</SizableText>
+/**
+ * 再生する期間を選ぶボタン（#97）
+ *
+ * 全期間以外を選んでいるときは、絞り込んでいると分かるようアクセントの色にする
+ */
+const RangeButton = ({
+	range,
+	onPress,
+}: {
+	range: TimelapseRange;
+	onPress: () => void;
+}) => {
+	const label = formatTimelapseRangeLabel(range);
+
+	return (
+		<XStack
+			height={CHROME_ICON_BUTTON_SIZE}
+			alignItems="center"
+			pressStyle={{ opacity: 0.7 }}
+			accessible
+			accessibilityRole="button"
+			accessibilityLabel={`再生する期間: ${label}`}
+			onPress={onPress}
+		>
+			<XStack
+				height={RANGE_BUTTON_HEIGHT}
+				paddingLeft={12}
+				paddingRight={10}
+				gap={6}
+				alignItems="center"
+				borderRadius={RANGE_BUTTON_HEIGHT / 2}
+				backgroundColor={
+					range.kind === "all" ? CHROME_BUTTON_COLOR : CHROME_ACCENT_COLOR
+				}
+			>
+				<Calendar color={CHROME_TEXT_COLOR} size={16} strokeWidth={2} />
+				<RangeLabel range={range} />
+				<ChevronDown color={CHROME_TEXT_COLOR} size={16} strokeWidth={2.4} />
+			</XStack>
 		</XStack>
+	);
+};
+
+/** 期間の名前。数字は数値の書体、日本語は日本語の書体で出す */
+const RangeLabel = ({ range }: { range: TimelapseRange }) => {
+	if (range.kind === "year") {
+		return (
+			<XStack alignItems="baseline">
+				<NumberText fontSize={15} color={CHROME_TEXT_COLOR}>
+					{range.year}
+				</NumberText>
+				<SizableText fontSize={13} fontWeight="700" color={CHROME_TEXT_COLOR}>
+					年
+				</SizableText>
+			</XStack>
+		);
+	}
+
+	const label = formatTimelapseRangeLabel(range);
+
+	return range.kind === "custom" ? (
+		<NumberText fontSize={15} color={CHROME_TEXT_COLOR}>
+			{label}
+		</NumberText>
+	) : (
+		<SizableText fontSize={13} fontWeight="700" color={CHROME_TEXT_COLOR}>
+			{label}
+		</SizableText>
+	);
+};
+
+/** サムネイルの上に出す、対象の枚数 */
+const PlayableCount = ({ count, total }: { count: number; total: number }) => (
+	<XStack alignItems="baseline">
+		<NumberText fontSize={15} color={CHROME_TEXT_COLOR}>
+			{count}
+		</NumberText>
+		<NumberText weight="600" fontSize={15} color={CHROME_HINT_COLOR}>
+			{` / ${total}`}
+		</NumberText>
+		<SizableText fontSize={12} fontWeight="600" color={CHROME_HINT_COLOR}>
+			枚を再生
+		</SizableText>
 	</XStack>
 );
 
-/** 対象が足りず再生できないときの案内 */
-const NotPlayableNotice = () => (
+/**
+ * 対象が足りず再生できないときの案内
+ *
+ * 期間で絞り込んでいるときは、写真を戻すほかに期間を広げる手もあるので、
+ * 期間を選び直すボタンを添える（#97）
+ *
+ * @param onChangeRange 期間を選び直すとき。全期間なら広げようがないので渡さない
+ */
+const NotPlayableNotice = ({
+	onChangeRange,
+}: {
+	onChangeRange?: () => void;
+}) => (
 	<XStack
 		marginHorizontal={16}
-		marginBottom={10}
+		marginBottom={6}
 		paddingVertical={10}
-		paddingHorizontal={12}
+		paddingLeft={12}
+		paddingRight={onChangeRange ? 10 : 12}
 		gap={10}
 		alignItems="center"
 		borderRadius={14}
@@ -513,9 +680,29 @@ const NotPlayableNotice = () => (
 				{TIMELAPSE_PLAYABLE_COUNT}枚以上選んでください
 			</SizableText>
 			<SizableText fontSize={12} lineHeight={17} color={CHROME_HINT_COLOR}>
-				下の写真をタップすると、再生に戻せます
+				{onChangeRange
+					? "写真を戻すか、\n期間を広げてください"
+					: "下の写真をタップすると、再生に戻せます"}
 			</SizableText>
 		</YStack>
+		{onChangeRange && (
+			<XStack
+				height={CHROME_ICON_BUTTON_SIZE}
+				paddingHorizontal={14}
+				alignItems="center"
+				borderRadius={CHROME_ICON_BUTTON_SIZE / 2}
+				backgroundColor={CHROME_TEXT_COLOR}
+				pressStyle={{ opacity: 0.7 }}
+				accessible
+				accessibilityRole="button"
+				accessibilityLabel="期間を変更"
+				onPress={onChangeRange}
+			>
+				<SizableText fontSize={13} fontWeight="800" color="#000000">
+					期間を変更
+				</SizableText>
+			</XStack>
+		)}
 	</XStack>
 );
 
