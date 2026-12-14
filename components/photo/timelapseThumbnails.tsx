@@ -1,7 +1,7 @@
 import { LinearGradient } from "@tamagui/linear-gradient";
 import { format } from "date-fns";
 import { Check } from "lucide-react-native";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image } from "react-native";
 import { View, YStack } from "tamagui";
 import {
@@ -12,6 +12,10 @@ import { PHOTO_PLACEHOLDER_COLOR } from "@/components/photo/timelapseStage";
 import { NumberText } from "@/components/ui";
 import type { BodyPhoto } from "@/services/bodyPhotoService";
 import { getBodyPhotoUri } from "@/services/bodyPhotoService";
+import {
+	buildTimelapseThumbnailItems,
+	type TimelapseThumbnailItem,
+} from "@/services/timelapse";
 
 const THUMBNAIL_WIDTH = 48;
 const THUMBNAIL_HEIGHT = 64;
@@ -22,6 +26,10 @@ const LIST_PADDING_HORIZONTAL = 20;
 const RING_WIDTH = 2;
 const RING_OFFSET = RING_WIDTH * 2;
 
+/** 年の区切り（#97）。縦線の下に年を出す */
+const YEAR_DIVIDER_WIDTH = 30;
+const YEAR_DIVIDER_LINE_WIDTH = 2;
+
 /** 再生の対象かどうかを示す丸 */
 const BADGE_SIZE = 16;
 
@@ -30,7 +38,7 @@ const FADE_WIDTH = 28;
 const FADE_COLORS: string[] = ["rgba(0,0,0,0)", "#000000"];
 
 export type TimelapseThumbnailsProps = {
-	/** 外した写真も含む、撮影時刻の古い順の写真 */
+	/** 外した写真も含む、撮影時刻の古い順の写真。期間で絞り込んであれば、期間に入る写真だけ */
 	photos: BodyPhoto[];
 	currentId: string;
 	isPlaying: boolean;
@@ -39,7 +47,11 @@ export type TimelapseThumbnailsProps = {
 	onToggle: (photo: BodyPhoto) => void;
 };
 
-/** タップで再生の対象から外す・戻すためのサムネイル（#37） */
+/**
+ * タップで再生の対象から外す・戻すためのサムネイル（#37）
+ *
+ * 日付は月日だけなので、先頭と年が変わるところに年の区切りを挟む（#97）
+ */
 export const TimelapseThumbnails = ({
 	photos,
 	currentId,
@@ -47,7 +59,7 @@ export const TimelapseThumbnails = ({
 	isScrollAnimated,
 	onToggle,
 }: TimelapseThumbnailsProps) => {
-	const listRef = useRef<FlatList<BodyPhoto>>(null);
+	const listRef = useRef<FlatList<TimelapseThumbnailItem>>(null);
 	const [isScrolled, setIsScrolled] = useState(false);
 
 	/**
@@ -64,7 +76,26 @@ export const TimelapseThumbnails = ({
 		}
 	}, [isPlaying]);
 
-	const currentIndex = photos.findIndex((photo) => photo.id === currentId);
+	const items = useMemo(() => buildTimelapseThumbnailItems(photos), [photos]);
+
+	/** 並びの各項目の左端の位置。年の区切りは写真より幅が狭いので、順に足して求める */
+	const offsets = useMemo(
+		() =>
+			items.reduce<number[]>(
+				(result, item, index) => {
+					result.push(
+						(result[index] ?? 0) + getItemWidth(item) + THUMBNAIL_GAP,
+					);
+					return result;
+				},
+				[LIST_PADDING_HORIZONTAL],
+			),
+		[items],
+	);
+
+	const currentIndex = items.findIndex(
+		(item) => item.type === "photo" && item.photo.id === currentId,
+	);
 
 	useEffect(() => {
 		if (currentIndex !== -1 && isFollowingRef.current) {
@@ -77,13 +108,16 @@ export const TimelapseThumbnails = ({
 	}, [currentIndex, isScrollAnimated]);
 
 	const renderItem = useCallback(
-		({ item }: { item: BodyPhoto }) => (
-			<Thumbnail
-				photo={item}
-				isCurrent={item.id === currentId}
-				onToggle={onToggle}
-			/>
-		),
+		({ item }: { item: TimelapseThumbnailItem }) =>
+			item.type === "year" ? (
+				<YearDivider year={item.year} />
+			) : (
+				<Thumbnail
+					photo={item.photo}
+					isCurrent={item.photo.id === currentId}
+					onToggle={onToggle}
+				/>
+			),
 		[currentId, onToggle],
 	);
 
@@ -92,13 +126,12 @@ export const TimelapseThumbnails = ({
 			<FlatList
 				ref={listRef}
 				horizontal
-				data={photos}
-				keyExtractor={(photo) => photo.id}
+				data={items}
+				keyExtractor={(item) => item.key}
 				renderItem={renderItem}
-				getItemLayout={(_, index) => ({
-					length: THUMBNAIL_WIDTH + THUMBNAIL_GAP,
-					offset:
-						LIST_PADDING_HORIZONTAL + (THUMBNAIL_WIDTH + THUMBNAIL_GAP) * index,
+				getItemLayout={(data, index) => ({
+					length: data?.[index] ? getItemWidth(data[index]) + THUMBNAIL_GAP : 0,
+					offset: offsets[index] ?? 0,
 					index,
 				})}
 				showsHorizontalScrollIndicator={false}
@@ -122,6 +155,30 @@ export const TimelapseThumbnails = ({
 		</View>
 	);
 };
+
+const getItemWidth = (item: TimelapseThumbnailItem) =>
+	item.type === "year" ? YEAR_DIVIDER_WIDTH : THUMBNAIL_WIDTH;
+
+/** 年の区切り。読み上げでは各写真の日付に年が入っているので、飛ばす */
+const YearDivider = ({ year }: { year: number }) => (
+	<YStack
+		width={YEAR_DIVIDER_WIDTH}
+		gap={6}
+		alignItems="center"
+		accessibilityElementsHidden
+		importantForAccessibility="no-hide-descendants"
+	>
+		<View
+			width={YEAR_DIVIDER_LINE_WIDTH}
+			height={THUMBNAIL_HEIGHT}
+			borderRadius={YEAR_DIVIDER_LINE_WIDTH / 2}
+			backgroundColor="rgba(255,255,255,0.5)"
+		/>
+		<NumberText fontSize={13} lineHeight={14} color={CHROME_TEXT_COLOR}>
+			{year}
+		</NumberText>
+	</YStack>
+);
 
 const EdgeFade = ({ side }: { side: "left" | "right" }) => (
 	<LinearGradient
