@@ -1,6 +1,7 @@
 import type { BodyPhoto } from "@/services/bodyPhotoService";
 import {
 	advanceTimelapse,
+	buildTimelapseThumbnailItems,
 	getPlayablePhotos,
 	getSeekIndex,
 	getTimelapseDiffWeight,
@@ -158,5 +159,37 @@ describe("最初の写真からの変化", () => {
 	test("全部外されていれば基準が無いので、どちらも出さない", () => {
 		expect(getTimelapseElapsedLabel([], march)).toBeNull();
 		expect(getTimelapseDiffWeight([], march, weightOf)).toBeNull();
+	});
+});
+
+describe("buildTimelapseThumbnailItems", () => {
+	const items = (photos: BodyPhoto[]) =>
+		buildTimelapseThumbnailItems(photos).map((item) =>
+			item.type === "year" ? item.year : item.photo.id,
+		);
+
+	test("先頭と、年が変わるところに年の区切りを挟む", () => {
+		expect(
+			items([
+				photo("dec22", "2024-12-22"),
+				photo("dec29", "2024-12-29"),
+				photo("jan5", "2025-01-05"),
+				photo("feb2", "2025-02-02"),
+				photo("jan4", "2026-01-04"),
+			]),
+		).toEqual([2024, "dec22", "dec29", 2025, "jan5", "feb2", 2026, "jan4"]);
+	});
+
+	test("1年の中だけなら、先頭にだけ挟む", () => {
+		expect(items([march, april, june])).toEqual([
+			2026,
+			"march",
+			"april",
+			"june",
+		]);
+	});
+
+	test("写真が無ければ何も出さない", () => {
+		expect(items([])).toEqual([]);
 	});
 });

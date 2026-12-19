@@ -144,3 +144,36 @@ export const getTimelapseDiffWeight = (
 		? photoWeight.weight - baseWeight.weight
 		: null;
 };
+
+/** サムネイルの並びの1つ。写真か、年の区切り */
+export type TimelapseThumbnailItem =
+	| { type: "year"; key: string; year: number }
+	| { type: "photo"; key: string; photo: BodyPhoto };
+
+/**
+ * サムネイルの並びを作る（#97）
+ *
+ * 日付は月日だけなので、先頭と年が変わるところに年の区切りを挟んで、何年の写真か分かるようにする
+ *
+ * @param photos 撮影時刻の古い順の写真
+ */
+export const buildTimelapseThumbnailItems = (
+	photos: readonly BodyPhoto[],
+): TimelapseThumbnailItem[] =>
+	photos.flatMap((photo, index) => {
+		const year = new Date(photo.takenAt).getFullYear();
+		const previous = photos.at(index - 1);
+		const isNewYear =
+			index === 0 ||
+			(previous !== undefined &&
+				new Date(previous.takenAt).getFullYear() !== year);
+		const item: TimelapseThumbnailItem = {
+			type: "photo",
+			key: photo.id,
+			photo,
+		};
+
+		return isNewYear
+			? [{ type: "year", key: `year-${year}`, year }, item]
+			: [item];
+	});
