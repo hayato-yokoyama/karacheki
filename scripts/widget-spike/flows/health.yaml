@@ -1,0 +1,5 @@
+appId: test.scale
+---
+- tapOn: {text: "Turn On All|すべてオンにする", optional: true}
+- tapOn: {text: "Allow|許可", optional: true}
+- extendedWaitUntil: {visible: "SAVED.*", timeout: 15000}

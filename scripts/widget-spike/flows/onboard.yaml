@@ -1,0 +1,9 @@
+appId: com.h-yokoyama.karacheki.dev
+---
+- tapOn: {text: "スキップ", optional: true}
+- repeat:
+    times: 3
+    commands:
+      - tapOn: {text: "Allow|許可", optional: true}
+      - tapOn: {text: "Turn On All|すべてオンにする", optional: true}
+- extendedWaitUntil: {visible: "今週の平均", timeout: 15000}

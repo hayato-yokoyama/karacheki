@@ -1,0 +1,16 @@
+appId: com.apple.springboard
+---
+- pressKey: Home
+- pressKey: Home
+- longPressOn: {point: "50%,65%"}
+- tapOn: {text: "Edit|編集", optional: true}
+- tapOn: {text: "Add Widget|ウィジェットを追加", optional: true}
+- tapOn: {text: "Search Widgets|ウィジェットを検索", optional: true}
+- inputText: "dev"
+- takeScreenshot: out/widget-search
+- tapOn: {text: ".*からチェキ.*", optional: true}
+- takeScreenshot: out/widget-small
+- swipe: {direction: LEFT}
+- takeScreenshot: out/widget-medium
+- tapOn: {text: ".*Add Widget|.*ウィジェットを追加", optional: true}
+- pressKey: Home
