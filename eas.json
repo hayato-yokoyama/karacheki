@@ -11,6 +11,12 @@
 				"APP_VARIANT": "development"
 			}
 		},
+		"development-release": {
+			"distribution": "internal",
+			"env": {
+				"APP_VARIANT": "development"
+			}
+		},
 		"ios-simulator": {
 			"extends": "development",
 			"ios": {
