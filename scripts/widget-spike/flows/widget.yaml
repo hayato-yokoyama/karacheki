@@ -6,7 +6,7 @@ appId: com.apple.springboard
 - tapOn: {text: "Edit|編集", optional: true}
 - tapOn: {text: "Add Widget|ウィジェットを追加", optional: true}
 - tapOn: {text: "Search Widgets|ウィジェットを検索", optional: true}
-- inputText: "dev"
+- inputText: "からチェキ"
 - takeScreenshot: out/widget-search
 - tapOn: {text: ".*からチェキ.*", optional: true}
 - takeScreenshot: out/widget-small

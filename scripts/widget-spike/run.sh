@@ -24,7 +24,10 @@ for f in glob.glob(sys.argv[1]+'/Library/Application Support/**/manifest.json',r
 P
 }
 # 記録してから値が変わるまで待つ。$1=体重 $2=最大秒
-record(){ B=$(widget | head -1); echo "記録前: $B"; xcrun simctl launch booted $SCALE $1; T=$(date +%s)
+record(){ B=$(widget | head -1); echo "記録前: $B"; L=$OUT/scale-$1.log; rm -f $L
+  # 起動したままだと前面に出るだけで書き込まれないので、必ず起動し直す
+  xcrun simctl launch --terminate-running-process --stdout=$L booted $SCALE $1; T=$(date +%s); sleep 2
+  grep -q "saved=true" $L && cat $L || { echo "中止: 代役が体重を書けていない（アプリの結果ではない）"; cat $L; return; }
   for i in $(seq 1 $2); do N=$(widget | head -1); [ "$N" != "$B" ] && { echo "★ 更新された: $N / $(( $(date +%s)-T ))秒"; break; }; sleep 1; done
   [ "$N" = "$B" ] && echo "✗ $2秒待っても変わらない"; }
 
