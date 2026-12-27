@@ -1,16 +1,31 @@
 appId: com.apple.springboard
 ---
+# ギャラリーのプレビューは揺れ続けて止まらないので、待ち時間を短く区切る
 - pressKey: Home
 - pressKey: Home
 - longPressOn: {point: "50%,65%"}
-- tapOn: {text: "Edit|編集", optional: true}
-- tapOn: {text: "Add Widget|ウィジェットを追加", optional: true}
-- tapOn: {text: "Search Widgets|ウィジェットを検索", optional: true}
-- inputText: "からチェキ"
-- takeScreenshot: out/widget-search
-- tapOn: {text: ".*からチェキ.*", optional: true}
+# 小を置く
+- tapOn: "Edit|編集"
+- tapOn: "Add Widget|ウィジェットを追加"
+- tapOn: "Search Widgets|ウィジェットを検索"
+- inputText: "dev"
+# 検索結果の行は文字で見つけられないので、位置で押す
+- tapOn: {point: "50%,29%"}
+- waitForAnimationToEnd: {timeout: 2000}
 - takeScreenshot: out/widget-small
-- swipe: {direction: LEFT}
+- tapOn: ".*(Add Widget|ウィジェットを追加).*"
+- waitForAnimationToEnd: {timeout: 2000}
+# 中を置く
+- tapOn: "Edit|編集"
+- tapOn: "Add Widget|ウィジェットを追加"
+- tapOn: "Search Widgets|ウィジェットを検索"
+- inputText: "dev"
+- tapOn: {point: "50%,29%"}
+- waitForAnimationToEnd: {timeout: 2000}
+- swipe: {start: "85%,50%", end: "15%,50%"}
+- waitForAnimationToEnd: {timeout: 2000}
 - takeScreenshot: out/widget-medium
-- tapOn: {text: ".*Add Widget|.*ウィジェットを追加", optional: true}
+- tapOn: ".*(Add Widget|ウィジェットを追加).*"
+- waitForAnimationToEnd: {timeout: 2000}
+- tapOn: {text: "Done|完了", optional: true}
 - pressKey: Home
