@@ -27,7 +27,7 @@ import {
  *
  * v9 以降は enum ではなく HealthKit の識別子そのままの文字列になった
  */
-const BODY_MASS = "HKQuantityTypeIdentifierBodyMass" as const;
+export const BODY_MASS = "HKQuantityTypeIdentifierBodyMass" as const;
 
 /** 体重のサンプル */
 export type WeightSample = QuantitySampleTyped<typeof BODY_MASS>;
@@ -39,6 +39,28 @@ const assertHealthDataAvailable = () => {
 	}
 };
 
+/**
+ * 指定された期間内の体重を、許可を求めずに読み取る
+ *
+ * 裏で動いているときは許可のダイアログを出せないため、
+ * 許可を求める fetchWeightDataInRange と分けている
+ */
+export const queryWeightsInRange = async (from: Date, to: Date) => {
+	assertHealthDataAvailable();
+
+	return await queryQuantitySamples(BODY_MASS, {
+		filter: {
+			date: {
+				startDate: from,
+				endDate: to,
+			},
+		},
+		unit: "kg",
+		// 0 以下は件数制限なしの意味
+		limit: 0,
+	});
+};
+
 /** 指定された期間内の体重データを取得する */
 export const fetchWeightDataInRange = async (from: Date, to?: Date) => {
 	assertHealthDataAvailable();
@@ -46,20 +68,7 @@ export const fetchWeightDataInRange = async (from: Date, to?: Date) => {
 	// bodyMassの読み取り許可を要求する
 	await requestAuthorization({ toRead: [BODY_MASS] });
 
-	// 指定範囲の体重データを取得
-	const weightData = await queryQuantitySamples(BODY_MASS, {
-		filter: {
-			date: {
-				startDate: from,
-				endDate: to ? to : new Date(),
-			},
-		},
-		unit: "kg",
-		// 0 以下は件数制限なしの意味
-		limit: 0,
-	});
-
-	return weightData;
+	return await queryWeightsInRange(from, to ?? new Date());
 };
 
 /** 今週と先週の体重を取得する */

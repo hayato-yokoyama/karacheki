@@ -1,12 +1,13 @@
 {
   "name": "karacheki",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
     "dev": "APP_VARIANT=development npx expo start --dev-client",
     "device:register": "npx eas-cli device:create",
     "build:device": "npx eas-cli build --profile development --platform ios",
+    "build:device-release": "npx eas-cli build --profile development-release --platform ios",
     "build:simulator": "npx eas-cli build --profile ios-simulator --platform ios",
     "build:production": "npx eas-cli build --profile production --platform ios",
     "submit:production": "npx eas-cli submit --profile production --platform ios",
@@ -37,6 +38,7 @@
   "dependencies": {
     "@dev-plugins/react-query": "^0.4.0",
     "@expo-google-fonts/barlow-condensed": "^0.4.1",
+    "@expo/ui": "~57.0.19",
     "@expo/vector-icons": "^15.0.2",
     "@kingstinct/react-native-healthkit": "^15.1.0",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -72,6 +74,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-updates": "~57.0.22",
     "expo-web-browser": "~57.0.3",
+    "expo-widgets": "~57.0.20",
     "lucide-react-native": "^1.47.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

@@ -54,6 +54,12 @@ import {
 	roundOneRepMax,
 } from "@/services/oneRepMax";
 import {
+	type DiffDirection,
+	formatAverage,
+	formatDiff,
+	getDiffDirection,
+} from "@/services/weightFormat";
+import {
 	fetchAllWeights,
 	formatWeekRangeLabel,
 	getWeekRange,
@@ -63,6 +69,10 @@ import {
 	useWeightRefetchOnActive,
 	WEEKLY_AVERAGE_WEEKS,
 } from "@/services/weightService";
+import {
+	startWeightWidgetSync,
+	syncWeightWidget,
+} from "@/services/weightWidgetService";
 import { heroNumberSize, layout } from "@/theme/designTokens";
 
 // アプリ起動中の通知の動作設定（バナー表示、通知センター表示、通知音、バッジ表示）
@@ -75,45 +85,24 @@ Notifications.setNotificationHandler({
 	}),
 });
 
-/** 数値が無いときに出すプレースホルダ */
-const NO_VALUE = "--.--";
-
 /** 見出しの右に置くボタンの高さ */
 const HEADER_PILL_HEIGHT = 36;
 
-/** 週平均の表示。小数第2位まで出す */
-const formatAverage = (average: number | null) =>
-	average === null ? NO_VALUE : average.toFixed(2);
-
-/** 増減の表示。増えていれば + 、変わらなければ ± を付ける */
-const formatDiff = (diff: number, fractionDigits: number) => {
-	const value = diff.toFixed(fractionDigits);
-
-	if (diff > 0) {
-		return `+${value}`;
-	}
-
-	// -0.00 のような表示を避けるため、丸めた結果が 0 なら ± にする
-	return Number(value) === 0
-		? `±${Math.abs(diff).toFixed(fractionDigits)}`
-		: value;
-};
-
 /** 増減を表す矢印 */
 const DiffIcon = ({
-	diff,
+	direction,
 	size,
 	color,
 }: {
-	diff: number;
+	direction: DiffDirection;
 	size: number;
 	color: string;
 }) => {
-	if (diff > 0) {
+	if (direction === "up") {
 		return <ArrowUpRight color={color} size={size} strokeWidth={2.4} />;
 	}
 
-	if (diff < 0) {
+	if (direction === "down") {
 		return <ArrowDownRight color={color} size={size} strokeWidth={2.4} />;
 	}
 
@@ -134,6 +123,15 @@ export default function Index() {
 
 	// 画面フォーカス時やフォアグラウンド復帰時に体重を再取得する
 	useWeightRefetchOnActive(refetch);
+
+	// 体重を取り直すたびにウィジェットにも渡す。
+	// 監視の開始は、初回はここまで来て初めて読み取りの許可が済んでいる
+	useEffect(() => {
+		if (data) {
+			startWeightWidgetSync();
+			syncWeightWidget("foreground");
+		}
+	}, [data]);
 
 	// 全期間ぶんを走査するので、データが変わったときだけ計算し直す
 	const summary = useMemo(
@@ -311,7 +309,11 @@ const WeekOverWeekBadge = ({ diff }: { diff: number }) => {
 			borderRadius={15}
 			backgroundColor="$onHeroChip"
 		>
-			<DiffIcon diff={diff} size={16} color={theme.onHero.val} />
+			<DiffIcon
+				direction={getDiffDirection(diff, 2)}
+				size={16}
+				color={theme.onHero.val}
+			/>
 			<NumberText weight="600" fontSize={18} color="$onHero">
 				{formatDiff(diff, 2)}
 			</NumberText>
@@ -398,7 +400,7 @@ const TrendCard = ({ summary }: { summary: HomeWeightSummary }) => {
 						justifyContent="center"
 					>
 						<DiffIcon
-							diff={trend.diffWeight}
+							direction={getDiffDirection(trend.diffWeight, 1)}
 							size={16}
 							color={theme.accent.val}
 						/>
