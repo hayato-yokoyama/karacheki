@@ -1,4 +1,0 @@
-appId: com.h-yokoyama.karacheki.dev
----
-- tapOn: {text: "Open|開く", optional: true}
-- extendedWaitUntil: {visible: "ウィジェットの記録", timeout: 10000}

@@ -25,6 +25,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	},
 	plugins: [
 		...(config.plugins ?? []),
+		// expo-widgets が作るファイルに書き足すので、必ず expo-widgets より前に置く
+		"./plugins/withWeightWidgetExtras",
 		[
 			"expo-widgets",
 			{
@@ -42,8 +44,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 			},
 		],
 	],
-	// スパイク用の記録画面を開発版だけに出すため、アプリ側へ渡す
-	extra: { ...config.extra, isDevVariant: IS_DEV },
 	android: {
 		...config.android,
 		package: IS_DEV

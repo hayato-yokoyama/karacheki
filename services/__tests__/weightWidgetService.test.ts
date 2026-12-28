@@ -1,5 +1,3 @@
-import type { WidgetSyncLogEntry } from "@/services/widgetSyncLog";
-
 const mockHealth = {
 	AuthorizationRequestStatus: { unknown: 0, shouldRequest: 1, unnecessary: 2 },
 	UpdateFrequency: { immediate: 1 },
@@ -11,20 +9,18 @@ const mockHealth = {
 	requestAuthorization: jest.fn(),
 };
 const mockUpdateTimeline = jest.fn();
-const mockLog = jest.fn();
+const mockGetTimeline = jest.fn();
 
 jest.mock("@kingstinct/react-native-healthkit", () => mockHealth);
 jest.mock("@/widgets/weightWidget", () => ({
-	weightWidget: { updateTimeline: mockUpdateTimeline },
-}));
-jest.mock("@/services/widgetSyncLog", () => ({
-	appendWidgetSyncLog: mockLog,
+	weightWidget: {
+		updateTimeline: mockUpdateTimeline,
+		getTimeline: mockGetTimeline,
+	},
 }));
 
 const load = () =>
 	require("@/services/weightWidgetService") as typeof import("@/services/weightWidgetService");
-
-const lastLog = () => mockLog.mock.lastCall?.[0] as WidgetSyncLogEntry;
 
 beforeEach(() => {
 	jest.resetModules();
@@ -32,6 +28,7 @@ beforeEach(() => {
 	jest.useFakeTimers();
 	mockHealth.getRequestStatusForAuthorization.mockResolvedValue(2);
 	mockHealth.queryQuantitySamples.mockReset();
+	mockGetTimeline.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => jest.useRealTimers());
@@ -70,7 +67,35 @@ describe("ウィジェットの更新", () => {
 		await jest.runAllTimersAsync();
 
 		expect(mockUpdateTimeline).toHaveBeenCalledTimes(1);
-		expect(lastLog()).toMatchObject({ trigger: "observer", result: "updated" });
+	});
+
+	it("裏では、前と同じ表示なら描き直しを頼まない。開いたときは必ず渡す", async () => {
+		mockHealth.queryQuantitySamples.mockResolvedValue([
+			{ startDate: new Date(), quantity: 70 },
+		]);
+		const service = load();
+		service.syncWeightWidget("observer");
+		await jest.runAllTimersAsync();
+		mockGetTimeline.mockResolvedValue(mockUpdateTimeline.mock.lastCall?.[0]);
+
+		service.syncWeightWidget("observer");
+		await jest.runAllTimersAsync();
+		expect(mockUpdateTimeline).toHaveBeenCalledTimes(1);
+
+		service.syncWeightWidget("foreground");
+		await jest.runAllTimersAsync();
+		expect(mockUpdateTimeline).toHaveBeenCalledTimes(2);
+	});
+
+	it("前の表示を読めなければ、渡し直す", async () => {
+		mockHealth.queryQuantitySamples.mockResolvedValue([
+			{ startDate: new Date(), quantity: 70 },
+		]);
+		mockGetTimeline.mockRejectedValue(new Error("broken"));
+		load().syncWeightWidget("observer");
+		await jest.runAllTimersAsync();
+
+		expect(mockUpdateTimeline).toHaveBeenCalledTimes(1);
 	});
 
 	it("ロック中などで読めなければ間を空けてやり直す", async () => {
@@ -81,24 +106,23 @@ describe("ウィジェットの更新", () => {
 		await jest.runAllTimersAsync();
 
 		expect(mockUpdateTimeline).toHaveBeenCalledTimes(1);
-		expect(lastLog()).toMatchObject({
-			result: "updated",
-			attempts: 2,
-			error: "Protected health data is inaccessible",
-		});
+		expect(mockHealth.queryQuantitySamples).toHaveBeenCalledTimes(2);
 	});
 
 	it("最後まで読めない・0件のときは、前の表示を残す", async () => {
+		const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 		mockHealth.queryQuantitySamples.mockRejectedValue(new Error("locked"));
 		const service = load();
 		service.syncWeightWidget("observer");
 		await jest.runAllTimersAsync();
-		expect(lastLog()).toMatchObject({ result: "failed", attempts: 3 });
+		expect(mockHealth.queryQuantitySamples).toHaveBeenCalledTimes(3);
+		expect(warn).toHaveBeenCalledTimes(1);
 
 		mockHealth.queryQuantitySamples.mockResolvedValue([]);
 		service.syncWeightWidget("observer");
 		await jest.runAllTimersAsync();
-		expect(lastLog()).toMatchObject({ result: "empty" });
+		expect(mockHealth.queryQuantitySamples).toHaveBeenCalledTimes(4);
 		expect(mockUpdateTimeline).not.toHaveBeenCalled();
+		warn.mockRestore();
 	});
 });

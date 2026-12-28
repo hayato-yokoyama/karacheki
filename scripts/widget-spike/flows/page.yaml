@@ -1,6 +1,0 @@
-appId: com.apple.springboard
----
-# ウィジェットを置いた1ページ目に戻す
-- pressKey: Home
-- pressKey: Home
-- waitForAnimationToEnd: {timeout: 2000}

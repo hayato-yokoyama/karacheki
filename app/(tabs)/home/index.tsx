@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ja } from "date-fns/locale";
-import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { Link, useRouter } from "expo-router";
@@ -54,7 +53,12 @@ import {
 	type LiftRecord,
 	roundOneRepMax,
 } from "@/services/oneRepMax";
-import { formatAverage, formatDiff } from "@/services/weightFormat";
+import {
+	type DiffDirection,
+	formatAverage,
+	formatDiff,
+	getDiffDirection,
+} from "@/services/weightFormat";
 import {
 	fetchAllWeights,
 	formatWeekRangeLabel,
@@ -81,27 +85,24 @@ Notifications.setNotificationHandler({
 	}),
 });
 
-/** 開発版（からチェキ.dev）かどうか。app.config.ts で渡す */
-const IS_DEV_VARIANT = Constants.expoConfig?.extra?.isDevVariant === true;
-
 /** 見出しの右に置くボタンの高さ */
 const HEADER_PILL_HEIGHT = 36;
 
 /** 増減を表す矢印 */
 const DiffIcon = ({
-	diff,
+	direction,
 	size,
 	color,
 }: {
-	diff: number;
+	direction: DiffDirection;
 	size: number;
 	color: string;
 }) => {
-	if (diff > 0) {
+	if (direction === "up") {
 		return <ArrowUpRight color={color} size={size} strokeWidth={2.4} />;
 	}
 
-	if (diff < 0) {
+	if (direction === "down") {
 		return <ArrowDownRight color={color} size={size} strokeWidth={2.4} />;
 	}
 
@@ -187,11 +188,6 @@ export default function Index() {
 				</XStack>
 				<LiftSummaryCard />
 				<NotificationSettingsCard />
-				{IS_DEV_VARIANT && (
-					<Link href="/widget-log" asChild>
-						<Button>ウィジェットの記録（開発版のみ）</Button>
-					</Link>
-				)}
 			</ScreenScrollView>
 		</Screen>
 	);
@@ -313,7 +309,11 @@ const WeekOverWeekBadge = ({ diff }: { diff: number }) => {
 			borderRadius={15}
 			backgroundColor="$onHeroChip"
 		>
-			<DiffIcon diff={diff} size={16} color={theme.onHero.val} />
+			<DiffIcon
+				direction={getDiffDirection(diff, 2)}
+				size={16}
+				color={theme.onHero.val}
+			/>
 			<NumberText weight="600" fontSize={18} color="$onHero">
 				{formatDiff(diff, 2)}
 			</NumberText>
@@ -400,7 +400,7 @@ const TrendCard = ({ summary }: { summary: HomeWeightSummary }) => {
 						justifyContent="center"
 					>
 						<DiffIcon
-							diff={trend.diffWeight}
+							direction={getDiffDirection(trend.diffWeight, 1)}
 							size={16}
 							color={theme.accent.val}
 						/>
