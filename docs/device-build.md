@@ -5,7 +5,7 @@
 - 2026-09-12: SDK 52 のまま dev client で実機検証を完了。体重の読み書き・通知・写真選択すべて動作
 - 2026-09-12: SDK 57 へアップグレード（#46 手順4）。Xcode 26.6 でのビルドと Simulator 起動まで確認済み
 - 2026-09-20: dev / 本番で URL スキームを分けた（#57）。dev 版をリビルドし、実機の QR から
-  「からチェキ.dev」が開くことを確認。本番側の `karacheki://` は次の production ビルドで入る
+  「からチェキ.dev」が開くことを確認。本番側の `karacheki://` は 1.3.0 以降の production ビルドに入っている
 
 ## これで入るもの
 
@@ -17,6 +17,15 @@
 | ビルド種別 | development（dev client + internal distribution / Ad Hoc） |
 
 App Store 版（`com.h-yokoyama.karacheki`）とは別アプリとして入るので、**普段使いのアプリは消えない**。
+
+ビルドの種類は `eas.json` で分けている。
+
+| コマンド | 使いどころ |
+| --- | --- |
+| `npm run build:device` | 実機での開発。JS は Metro から読む |
+| `npm run build:device-release` | 実機で、裏での更新（ウィジェット・通知）を確かめる。JS を同梱する（[widget-spike.md](widget-spike.md)） |
+| `npm run build:simulator` | EAS で Simulator 用の開発ビルドを作る |
+| `npm run build:production` | TestFlight・App Store 用 |
 
 ## 前提
 
@@ -180,12 +189,15 @@ http://192.168.11.10:8081
 
 dev client での実機確認が済んでから行う。ビルドとアップロードは別のコマンド。
 
+ストアへのリリースは [release スキル](../.claude/skills/release/SKILL.md)にまとめてあり、Claude Code に「リリースして」と頼めば
+バージョン上げからアップロードまで進む。以下は手で行うときの手順。
+
 ### 1. バージョンを上げる
 
 `app.json` の `expo.version` だけ手で上げる。
 
 ```json
-"version": "1.2.0",
+"version": "1.6.1",
 ```
 
 **ビルド番号は触らない**。`eas.json` が `appVersionSource: "remote"` かつ production で `autoIncrement` なので、
@@ -460,7 +472,7 @@ scheme: IS_DEV ? "karachekidev" : "karacheki",
 App Store 版には入らない。衝突していたのは `myapp://` だけ。
 
 **ネイティブ設定なので、古いビルドが入ったままだと直らない。** 手順3からやり直す。
-本番側も `myapp` から `karacheki` に変えてあるので、次の本番ビルドで置き換わる
+本番側も `myapp` から `karacheki` に変え、1.3.0 以降の本番ビルドで置き換わっている
 （`myapp://` で開く外部リンクは配っていないため、壊れるものはない）。
 
 それでも本番が開くなら、App Store 版と dev 版のどちらかが古いビルドのまま。
@@ -490,6 +502,8 @@ Simulator でも大半は見られるようになったが、実機でしか確�
   - 初回起動時にヘルスケアの読み取り／書き込み許可ダイアログが出る
   - 実機には実データの蓄積があるので、移動平均やグラフの見え方は実機で確認する
 - **通知** — 毎朝8時のローカル通知と、その本文（週平均と変化幅）
+- **ウィジェットと通知の裏での更新** — アプリを閉じたまま体重を記録したときの反映。開発ビルドでは動かないので
+  `npm run build:device-release` で見る（[widget-spike.md](widget-spike.md)）
 - **カメラ撮影** — #65 で実装済み。`app.json` の `cameraPermission` と `expo-image-manipulator` を
   入れたので、**古いビルドのままでは動かない**（後述のトラブルシューティング）。Simulator でも
   カメラ UI は出せないため、撮影経路の確認は実機で行う。ライブラリ選択とトリミングは Simulator で確認できる
