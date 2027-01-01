@@ -43,7 +43,7 @@ import {
 } from "@/components/ui";
 import { WeeklySparkline } from "@/components/weeklySparkline";
 import { listLiftRecords } from "@/services/liftRecordService";
-import { scheduleDailyWeightNotification } from "@/services/notificationService";
+import { requestNotificationPermission } from "@/services/notificationService";
 import {
 	estimateOneRepMax,
 	getLiftPr,
@@ -69,10 +69,7 @@ import {
 	useWeightRefetchOnActive,
 	WEEKLY_AVERAGE_WEEKS,
 } from "@/services/weightService";
-import {
-	startWeightWidgetSync,
-	syncWeightWidget,
-} from "@/services/weightWidgetService";
+import { startWeightSync, syncWeights } from "@/services/weightSyncService";
 import { heroNumberSize, layout } from "@/theme/designTokens";
 
 // アプリ起動中の通知の動作設定（バナー表示、通知センター表示、通知音、バッジ表示）
@@ -110,9 +107,11 @@ const DiffIcon = ({
 };
 
 export default function Index() {
-	// 通知設定する
+	const [canNotify, setCanNotify] = useState(false);
+
+	// 通知の許可を求める
 	useEffect(() => {
-		scheduleDailyWeightNotification();
+		requestNotificationPermission().then(setCanNotify);
 	}, []);
 
 	// 体重の取得。期間ごとに問い合わせず、全期間から画面に出す値を導出する
@@ -124,14 +123,16 @@ export default function Index() {
 	// 画面フォーカス時やフォアグラウンド復帰時に体重を再取得する
 	useWeightRefetchOnActive(refetch);
 
-	// 体重を取り直すたびにウィジェットにも渡す。
-	// 監視の開始は、初回はここまで来て初めて読み取りの許可が済んでいる
+	// 体重を取り直すたびに、ウィジェットと通知にも反映する。
+	// 監視の開始は、初回はここまで来て初めて読み取りの許可が済んでいる。
+	// 通知の許可が体重の取得よりあとになることもあるので、許可されたときにもやり直す
+	// biome-ignore lint/correctness/useExhaustiveDependencies: canNotify は実行のきっかけとして使う
 	useEffect(() => {
 		if (data) {
-			startWeightWidgetSync();
-			syncWeightWidget("foreground");
+			startWeightSync();
+			syncWeights("foreground");
 		}
-	}, [data]);
+	}, [data, canNotify]);
 
 	// 全期間ぶんを走査するので、データが変わったときだけ計算し直す
 	const summary = useMemo(

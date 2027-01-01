@@ -8,11 +8,13 @@ import {
 } from "@kingstinct/react-native-healthkit";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import { rescheduleWeightNotifications } from "@/services/notificationService";
 import {
 	BODY_MASS,
 	getWeekRange,
 	queryWeightsInRange,
 	WEEKLY_AVERAGE_WEEKS,
+	type WeightSample,
 } from "@/services/weightService";
 import {
 	buildWeightWidgetTimeline,
@@ -51,7 +53,10 @@ const isAlreadyShown = async (timeline: WeightWidgetEntry[]) => {
 	}
 };
 
-const runSync = async (trigger: "observer" | "foreground") => {
+type SyncTrigger = "observer" | "foreground";
+
+/** 直近の体重を読む。読めなければ間を空けてやり直し、最後まで読めなければ投げる */
+const readRecentWeights = async () => {
 	let lastError: unknown;
 
 	for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
@@ -61,38 +66,77 @@ const runSync = async (trigger: "observer" | "foreground") => {
 
 		try {
 			const now = new Date();
-			const samples = await queryWeightsInRange(
+
+			return await queryWeightsInRange(
 				new Date(getWeekRange(WEEKLY_AVERAGE_WEEKS - 1, now).startMs),
 				now,
 			);
-
-			// 0 件でウィジェットを空に戻さない。
-			// 読み取りを許可されていないときも、エラーではなく 0 件で返ってくる
-			if (samples.length === 0) {
-				return;
-			}
-
-			const timeline = buildWeightWidgetTimeline(samples, now, HOME_URL);
-			// 開いたときは制限がないので、必ず渡す。
-			// アプリの更新で見た目だけが変わったときも、ここで描き直される
-			const skips = trigger === "observer" && (await isAlreadyShown(timeline));
-			if (!skips) {
-				weightWidget.updateTimeline(timeline);
-			}
-			return;
 		} catch (error) {
 			lastError = error;
 		}
 	}
 
-	console.warn("ウィジェットに渡す体重を読めませんでした", lastError);
+	throw lastError;
+};
+
+const updateWidget = async (
+	weights: readonly WeightSample[],
+	trigger: SyncTrigger,
+) => {
+	// 0 件でウィジェットを空に戻さない。
+	// 読み取りを許可されていないときも、エラーではなく 0 件で返ってくる
+	if (weights.length === 0) {
+		return;
+	}
+
+	const timeline = buildWeightWidgetTimeline(weights, new Date(), HOME_URL);
+	// 開いたときは制限がないので、必ず渡す。
+	// アプリの更新で見た目だけが変わったときも、ここで描き直される
+	if (trigger === "observer" && (await isAlreadyShown(timeline))) {
+		return;
+	}
+	weightWidget.updateTimeline(timeline);
+};
+
+const updateNotifications = async (
+	weights: readonly WeightSample[],
+	trigger: SyncTrigger,
+) => {
+	// 裏で 0 件のときは、読めていないだけかもしれないので今の予約を残す。
+	// 開いたときは、測定を促す文面で予約する。残すだけだと、
+	// まだ測っていない人に通知が届かず、旧版の古い数字の通知も消えない
+	if (weights.length === 0 && trigger === "observer") {
+		return;
+	}
+
+	await rescheduleWeightNotifications(weights);
+};
+
+const runSync = async (trigger: SyncTrigger) => {
+	let weights: readonly WeightSample[];
+	try {
+		weights = await readRecentWeights();
+	} catch (error) {
+		console.warn("体重を読めませんでした", error);
+		return;
+	}
+
+	// 片方が失敗しても、もう片方は更新する
+	await Promise.all([
+		updateWidget(weights, trigger).catch((error) => {
+			console.warn("ウィジェットを更新できませんでした", error);
+		}),
+		updateNotifications(weights, trigger).catch((error) => {
+			console.warn("通知を予約し直せませんでした", error);
+		}),
+	]);
 };
 
 // 古い読み取り結果があとから上書きしないよう、順番に処理する
 let syncing: Promise<void> = Promise.resolve();
 
-/** ヘルスケアの体重を読み直してウィジェットに渡す */
-export const syncWeightWidget = (trigger: "observer" | "foreground") => {
+/** ヘルスケアの体重を読み直して、ウィジェットと通知に反映する */
+export const syncWeights = (trigger: SyncTrigger) => {
 	if (Platform.OS !== "ios") {
 		return Promise.resolve();
 	}
@@ -122,14 +166,14 @@ const subscribeToWeight = async () => {
 	await configureBackgroundTypes([BODY_MASS], UpdateFrequency.immediate);
 	subscribeToChanges(BODY_MASS, () => {
 		// エラー付きの通知でも読み直してみる
-		syncWeightWidget("observer");
+		syncWeights("observer");
 	});
 
 	return true;
 };
 
 /** ヘルスケアに体重が入ったら知らせてもらう。何度呼んでも購読は 1 つ */
-export const startWeightWidgetSync = async () => {
+export const startWeightSync = async () => {
 	starting ??= subscribeToWeight().catch((error) => {
 		console.warn("体重の監視を始められませんでした", error);
 		return false;
@@ -144,5 +188,5 @@ export const startWeightWidgetSync = async () => {
 };
 
 if (Platform.OS === "ios") {
-	startWeightWidgetSync();
+	startWeightSync();
 }

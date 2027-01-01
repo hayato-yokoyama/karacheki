@@ -71,30 +71,6 @@ export const fetchWeightDataInRange = async (from: Date, to?: Date) => {
 	return await queryWeightsInRange(from, to ?? new Date());
 };
 
-/** 今週と先週の体重を取得する */
-export const fetchWeeklyWeights = async () => {
-	assertHealthDataAvailable();
-
-	const now = new Date();
-
-	/** 今週分(現在~7日前)の体重 */
-	const currentWeekData = await fetchWeightDataInRange(
-		subDays(now, 7),
-		endOfDay(now),
-	);
-
-	/** 先週分(7~14日前)の体重 */
-	const prevWeekData = await fetchWeightDataInRange(
-		subDays(now, 14),
-		subDays(now, 7),
-	);
-
-	return {
-		currentWeek: currentWeekData,
-		prevWeekData: prevWeekData,
-	};
-};
-
 /**
  * 記録されている全期間の体重を取得する
  *
